@@ -1,0 +1,3126 @@
+===== src/db.ts =====
+
+import Dexie, { type Table } from 'dexie'
+
+export type TransactionType = 'income' | 'expense'
+
+export interface Transaction {
+  id?: number
+  title: string
+  amount: number
+  type: TransactionType
+  category: string
+  date: string
+  notes?: string
+  createdAt: string
+  accountId?: number
+}
+
+export interface Budget {
+  id: string
+  month: string
+  category: string
+  limit: number
+  updatedAt: string
+}
+
+export type AccountType = 'cash' | 'bank' | 'savings' | 'other'
+
+export interface Account {
+  id?: number
+  name: string
+  type: AccountType
+  openingBalance: number
+  createdAt: string
+}
+
+export interface AccountTransfer {
+  id?: number
+  fromAccountId: number
+  toAccountId: number
+  amount: number
+  date: string
+  notes?: string
+  createdAt: string
+}
+
+class AfinDatabase extends Dexie {
+  transactions!: Table<Transaction, number>
+  budgets!: Table<Budget, string>
+  accounts!: Table<Account, number>
+  transfers!: Table<AccountTransfer, number>
+
+  constructor() {
+    super('AFINDatabase')
+
+    this.version(1).stores({
+      transactions: '++id, type, category, date, createdAt',
+    })
+
+    this.version(2).stores({
+      transactions: '++id, type, category, date, createdAt',
+      budgets: 'id, month, category',
+    })
+
+    this.version(3).stores({
+      transactions: '++id, type, category, date, createdAt, accountId',
+      budgets: 'id, month, category',
+      accounts: '++id, name, type',
+      transfers: '++id, fromAccountId, toAccountId, date, createdAt',
+    })
+
+    this.version(4)
+      .stores({
+        transactions: '++id, type, category, date, createdAt, accountId',
+        budgets: 'id, month, category',
+        accounts: '++id, name, type',
+        transfers: '++id, fromAccountId, toAccountId, date, createdAt',
+      })
+      .upgrade(async (transaction) => {
+        await transaction.table('accounts').toCollection().modify(
+          (account: Account) => {
+            if (account.openingBalance === undefined) {
+              account.openingBalance = 0
+            }
+          },
+        )
+      })
+  }
+}
+
+export const db = new AfinDatabase()
+
+===== src/App.tsx =====
+
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import AppLayout from './components/AppLayout'
+import Overview from './pages/Overview'
+import Transactions from './pages/Transactions'
+import Analytics from './pages/Analytics'
+import Budgets from './pages/Budgets'
+import Accounts from './pages/Accounts'
+import Settings from './pages/Settings'
+import './App.css'
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route element={<AppLayout />}>
+          <Route path="/" element={<Overview />} />
+          <Route path="/transactions" element={<Transactions />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/budgets" element={<Budgets />} />
+          <Route path="/accounts" element={<Accounts />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}
+
+===== src/main.tsx =====
+import { StrictMode } from 'react'
+import { createRoot } from 'react-dom/client'
+import './index.css'
+import App from './App.tsx'
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+)
+
+===== src/components/AppLayout.tsx =====
+
+import { useState } from 'react'
+import { Bell, Menu, Search, ChevronDown } from 'lucide-react'
+import { Outlet, useLocation } from 'react-router-dom'
+import Sidebar from './Sidebar'
+
+const pageTitles: Record<string, string> = {
+  '/': 'Overview',
+  '/transactions': 'Transactions',
+  '/analytics': 'Analytics',
+  '/budgets': 'Budgets',
+  '/accounts': 'Accounts',
+  '/settings': 'Settings',
+}
+
+export default function AppLayout() {
+  const [mobileMenu, setMobileMenu] = useState(false)
+  const location = useLocation()
+  const activePage = pageTitles[location.pathname] ?? 'Overview'
+
+  return (
+    <div className="app-shell">
+      <Sidebar
+        mobileMenu={mobileMenu}
+        closeMobileMenu={() => setMobileMenu(false)}
+      />
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button
+              className="mobile-menu-button icon-button"
+              onClick={() => setMobileMenu(true)}
+              aria-label="Open menu"
+            >
+              <Menu size={20} />
+            </button>
+
+            <div className="breadcrumb">
+              Workspace <span>/</span> <strong>{activePage}</strong>
+            </div>
+          </div>
+
+          <div className="topbar-actions">
+            <label className="search-box">
+              <Search size={16} />
+              <input aria-label="Search" placeholder="Search transactions..." />
+              <kbd>⌘ K</kbd>
+            </label>
+
+            <button
+              className="icon-button notification-button"
+              aria-label="Notifications"
+            >
+              <Bell size={18} />
+            </button>
+
+            <button className="period-select">
+              Oct 2026 <ChevronDown size={15} />
+            </button>
+          </div>
+        </header>
+
+        <Outlet />
+      </main>
+    </div>
+  )
+}
+
+===== src/components/Sidebar.tsx =====
+import {
+  LayoutDashboard,
+  ArrowLeftRight,
+  ChartNoAxesCombined,
+  Wallet,
+  Landmark,
+  Settings,
+  X,
+} from 'lucide-react'
+import { NavLink } from 'react-router-dom'
+
+interface SidebarProps {
+  mobileMenu: boolean
+  closeMobileMenu: () => void
+}
+
+const navigation = [
+  { label: 'Overview', path: '/', icon: LayoutDashboard },
+  { label: 'Transactions', path: '/transactions', icon: ArrowLeftRight },
+  { label: 'Analytics', path: '/analytics', icon: ChartNoAxesCombined },
+  { label: 'Budgets', path: '/budgets', icon: Wallet },
+  { label: 'Accounts', path: '/accounts', icon: Landmark },
+  { label: 'Settings', path: '/settings', icon: Settings },
+]
+
+export default function Sidebar({
+  mobileMenu,
+  closeMobileMenu,
+}: SidebarProps) {
+  return (
+    <>
+      <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
+        <div className="brand">
+          <div className="brand-mark">a.</div>
+
+          <div>
+            <div className="brand-name">afin</div>
+            <div className="brand-caption">PERSONAL FINANCE</div>
+          </div>
+
+          <button
+            className="mobile-close icon-button"
+            onClick={closeMobileMenu}
+            aria-label="Close menu"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
+        <div className="nav-label">MENU</div>
+
+        <nav className="main-nav">
+          {navigation.map(({ label, path, icon: Icon }) => (
+            <NavLink
+              key={path}
+              to={path}
+              end={path === '/'}
+              className={({ isActive }) =>
+                `nav-item ${isActive ? 'nav-active' : ''}`
+              }
+              onClick={closeMobileMenu}
+            >
+              <Icon size={18} strokeWidth={1.7} />
+              <span>{label}</span>
+            </NavLink>
+          ))}
+        </nav>
+      </aside>
+
+      {mobileMenu && (
+        <button
+          className="sidebar-overlay"
+          aria-label="Close navigation"
+          onClick={closeMobileMenu}
+        />
+      )}
+    </>
+  )
+}
+===== src/index.css =====
+
+@import "tailwindcss";
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #e8ebe7;
+  background: #101210;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --app-bg: #101210;
+  --panel: #171a17;
+  --panel-hover: #1d211d;
+  --border: #292e29;
+  --text-primary: #e8ebe7;
+  --text-secondary: #929990;
+  --accent: #b7e4a0;
+  --positive: #8fd5a4;
+  --negative: #ef938b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--app-bg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #101210;
+  background: var(--accent);
+}
+
+===== src/pages/Overview.tsx =====
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import {
+  db,
+  type Transaction as DbTransaction,
+  type Account,
+  type AccountTransfer,
+} from '../db'
+import {
+  ArrowUpRight,
+  ArrowDownRight,
+  ChartNoAxesCombined,
+  Plus,
+  Utensils,
+  Car,
+  ShoppingBag,
+  House,
+  MoreHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  Wallet,
+} from 'lucide-react'
+import {
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+} from 'recharts'
+
+type Transaction = DbTransaction & { id: number }
+
+const money = (value: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(value)
+
+const monthFormatter = new Intl.DateTimeFormat('en-IN', {
+  month: 'long',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+const shortDateFormatter = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+})
+
+const categoryIcons: Record<string, typeof Wallet> = {
+  Housing: House,
+  'Food & dining': Utensils,
+  'Food & groceries': ShoppingBag,
+  Food: Utensils,
+  Groceries: ShoppingBag,
+  Transport: Car,
+  Shopping: ShoppingBag,
+}
+
+export default function Overview() {
+  const navigate = useNavigate()
+
+  const [selectedMonth, setSelectedMonth] = useState(() => {
+    const now = new Date()
+    return new Date(Date.UTC(now.getFullYear(), now.getMonth(), 1))
+  })
+
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [transfers, setTransfers] = useState<AccountTransfer[]>([])
+  const [loadingTransactions, setLoadingTransactions] = useState(true)
+  const [loadError, setLoadError] = useState('')
+  const [accountView, setAccountView] = useState<
+    'combined' | 'savings' | 'individual'
+  >('combined')
+  const [selectedAccountDetailId, setSelectedAccountDetailId] =
+    useState<number | null>(null)
+
+  useEffect(() => {
+    let active = true
+
+    async function loadData() {
+      try {
+        const [savedTransactions, savedAccounts, savedTransfers] =
+          await Promise.all([
+            db.transactions.toArray(),
+            db.accounts.toArray(),
+            db.transfers.toArray(),
+          ])
+
+        if (!active) return
+
+        setTransactions(
+          savedTransactions.filter(
+            (transaction): transaction is Transaction =>
+              transaction.id !== undefined,
+          ),
+        )
+        setAccounts(savedAccounts)
+        setTransfers(savedTransfers)
+        setLoadError('')
+      } catch {
+        if (active) {
+          setLoadError(
+            'Your data could not be loaded. Please refresh the page.',
+          )
+        }
+      } finally {
+        if (active) setLoadingTransactions(false)
+      }
+    }
+
+    void loadData()
+
+    return () => {
+      active = false
+    }
+  }, [])
+
+  const accountBalances = useMemo(() => {
+    const balances = new Map<number, number>()
+
+    accounts.forEach((account) => {
+      if (account.id !== undefined) {
+        balances.set(account.id, account.openingBalance ?? 0)
+      }
+    })
+
+    transactions.forEach((transaction) => {
+      if (transaction.accountId == null) return
+
+      const current = balances.get(transaction.accountId)
+      if (current === undefined) return
+
+      balances.set(
+        transaction.accountId,
+        current +
+          (transaction.type === 'income'
+            ? transaction.amount
+            : -transaction.amount),
+      )
+    })
+
+    transfers.forEach((transfer) => {
+      const fromBalance = balances.get(transfer.fromAccountId)
+      const toBalance = balances.get(transfer.toAccountId)
+
+      if (fromBalance !== undefined) {
+        balances.set(
+          transfer.fromAccountId,
+          fromBalance - transfer.amount,
+        )
+      }
+
+      if (toBalance !== undefined) {
+        balances.set(
+          transfer.toAccountId,
+          toBalance + transfer.amount,
+        )
+      }
+    })
+
+    return balances
+  }, [accounts, transactions, transfers])
+
+  const normalizedAccountName = (account: Account) =>
+    account.name.trim().toLowerCase()
+
+  const cashOnlineAccounts = accounts.filter((account) => {
+    const name = normalizedAccountName(account)
+
+    return (
+      account.type === 'cash' ||
+      /cash/.test(name) ||
+      /online|gpay|google pay|upi|wallet|bank/.test(name)
+    )
+  })
+
+  const savingsAccounts = accounts.filter(
+    (account) =>
+      account.type === 'savings' ||
+      /saving/.test(normalizedAccountName(account)),
+  )
+
+  const accountIdsForView = (
+    accountView === 'combined'
+      ? cashOnlineAccounts
+      : accountView === 'savings'
+        ? savingsAccounts
+        : accounts.filter(
+            (account) => account.id === selectedAccountDetailId,
+          )
+  ).flatMap((account) =>
+    account.id === undefined ? [] : [account.id],
+  )
+
+  useEffect(() => {
+    if (accountView !== 'individual') {
+      setSelectedAccountDetailId(null)
+      return
+    }
+
+    const validIds = accounts.flatMap((account) =>
+      account.id === undefined ? [] : [account.id],
+    )
+
+    if (
+      selectedAccountDetailId === null ||
+      !validIds.includes(selectedAccountDetailId)
+    ) {
+      setSelectedAccountDetailId(validIds[0] ?? null)
+    }
+  }, [accountView, accounts, selectedAccountDetailId])
+
+  const detailAccounts =
+    accountView === 'combined'
+      ? cashOnlineAccounts
+      : accountView === 'savings'
+        ? savingsAccounts
+        : accounts.filter(
+            (account) => account.id === selectedAccountDetailId,
+          )
+
+  const selectedAccountsTotal = detailAccounts.reduce(
+    (sum, account) =>
+      sum +
+      (account.id === undefined
+        ? 0
+        : accountBalances.get(account.id) ?? 0),
+    0,
+  )
+
+  const detailedAccountTransactions = useMemo(() => {
+    const ids =
+      accountView === 'individual'
+        ? selectedAccountDetailId === null
+          ? []
+          : [selectedAccountDetailId]
+        : accountIdsForView
+
+    return transactions
+      .filter(
+        (transaction) =>
+          transaction.accountId != null &&
+          ids.includes(transaction.accountId),
+      )
+      .sort(
+        (a, b) =>
+          b.date.localeCompare(a.date) ||
+          (b.id ?? 0) - (a.id ?? 0),
+      )
+  }, [
+    transactions,
+    accountView,
+    selectedAccountDetailId,
+    accounts,
+  ])
+
+  const detailedAccountMonthTransactions =
+    detailedAccountTransactions.filter((transaction) => {
+      const date = new Date(`${transaction.date}T00:00:00Z`)
+
+      return (
+        date.getUTCFullYear() === selectedMonth.getUTCFullYear() &&
+        date.getUTCMonth() === selectedMonth.getUTCMonth()
+      )
+    })
+
+  const detailedAccountIncome =
+    detailedAccountMonthTransactions
+      .filter((transaction) => transaction.type === 'income')
+      .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+  const detailedAccountExpenses =
+    detailedAccountMonthTransactions
+      .filter((transaction) => transaction.type === 'expense')
+      .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+  const detailedAccountCashFlow =
+    detailedAccountIncome - detailedAccountExpenses
+
+  const detailedAccount =
+    accountView === 'individual'
+      ? accounts.find(
+          (account) => account.id === selectedAccountDetailId,
+        )
+      : undefined
+
+  const recordedBalance = transactions
+    .filter(
+      (transaction) =>
+        transaction.accountId != null &&
+        accountIdsForView.includes(transaction.accountId),
+    )
+    .reduce(
+      (balance, transaction) =>
+        balance +
+        (transaction.type === 'income'
+          ? transaction.amount
+          : -transaction.amount),
+      0,
+    )
+
+  const monthLabel = monthFormatter.format(selectedMonth)
+
+  const { monthlyTransactions, income, expenses, netCashFlow } =
+    useMemo(() => {
+      const year = selectedMonth.getUTCFullYear()
+      const month = selectedMonth.getUTCMonth()
+
+      const filtered = transactions.filter((transaction) => {
+        if (
+          transaction.accountId == null ||
+          !accountIdsForView.includes(transaction.accountId)
+        ) {
+          return false
+        }
+
+        const date = new Date(`${transaction.date}T00:00:00Z`)
+
+        return (
+          date.getUTCFullYear() === year &&
+          date.getUTCMonth() === month
+        )
+      })
+
+      const monthlyIncome = filtered
+        .filter((transaction) => transaction.type === 'income')
+        .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+      const monthlyExpenses = filtered
+        .filter((transaction) => transaction.type === 'expense')
+        .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+      return {
+        monthlyTransactions: filtered.sort(
+          (a, b) =>
+            b.date.localeCompare(a.date) ||
+            (b.id ?? 0) - (a.id ?? 0),
+        ),
+        income: monthlyIncome,
+        expenses: monthlyExpenses,
+        netCashFlow: monthlyIncome - monthlyExpenses,
+      }
+    }, [transactions, selectedMonth, accountView, accounts])
+
+  const spending = useMemo(() => {
+    const totals = new Map<string, number>()
+
+    monthlyTransactions
+      .filter((transaction) => transaction.type === 'expense')
+      .forEach((transaction) => {
+        totals.set(
+          transaction.category,
+          (totals.get(transaction.category) ?? 0) +
+            transaction.amount,
+        )
+      })
+
+    const colors = [
+      '#b7e4a0',
+      '#8fa8e8',
+      '#dfb17d',
+      '#c5a1e8',
+      '#e88f8f',
+      '#80cbc4',
+      '#dce775',
+    ]
+
+    const total = [...totals.values()].reduce(
+      (sum, amount) => sum + amount,
+      0,
+    )
+
+    return [...totals.entries()]
+      .map(([name, amount], index) => ({
+        name,
+        amount,
+        percent: total > 0 ? (amount / total) * 100 : 0,
+        color: colors[index % colors.length],
+        icon: categoryIcons[name] ?? Wallet,
+      }))
+      .sort((a, b) => b.amount - a.amount)
+  }, [monthlyTransactions])
+
+  const cashFlow = useMemo(() => {
+    const year = selectedMonth.getUTCFullYear()
+    const month = selectedMonth.getUTCMonth()
+
+    return Array.from({ length: 6 }, (_, index) => {
+      const date = new Date(Date.UTC(year, month - 5 + index, 1))
+
+      const monthTransactions = transactions.filter((transaction) => {
+        if (
+          transaction.accountId == null ||
+          !accountIdsForView.includes(transaction.accountId)
+        ) {
+          return false
+        }
+
+        const transactionDate = new Date(
+          `${transaction.date}T00:00:00Z`,
+        )
+
+        return (
+          transactionDate.getUTCFullYear() === date.getUTCFullYear() &&
+          transactionDate.getUTCMonth() === date.getUTCMonth()
+        )
+      })
+
+      const monthIncome = monthTransactions
+        .filter((transaction) => transaction.type === 'income')
+        .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+      const monthExpenses = monthTransactions
+        .filter((transaction) => transaction.type === 'expense')
+        .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+      return {
+        month: new Intl.DateTimeFormat('en-IN', {
+          month: 'short',
+          year: '2-digit',
+          timeZone: 'UTC',
+        }).format(date),
+        income: monthIncome,
+        expenses: monthExpenses,
+      }
+    })
+  }, [transactions, selectedMonth, accountView, accounts])
+
+  const changeMonth = (amount: number) => {
+    setSelectedMonth((current) =>
+      new Date(
+        Date.UTC(
+          current.getUTCFullYear(),
+          current.getUTCMonth() + amount,
+          1,
+        ),
+      ),
+    )
+  }
+
+  const now = new Date()
+  const currentYear = now.getFullYear()
+  const currentMonth = now.getMonth()
+
+  const isCurrentOrFutureMonth =
+    selectedMonth.getUTCFullYear() > currentYear ||
+    (selectedMonth.getUTCFullYear() === currentYear &&
+      selectedMonth.getUTCMonth() >= currentMonth)
+
+  const hour = now.getHours()
+
+  const greeting =
+    hour < 12
+      ? 'Good morning.'
+      : hour < 17
+        ? 'Good afternoon.'
+        : 'Good evening.'
+
+  const today = now
+    .toLocaleDateString('en-IN', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric',
+    })
+    .toUpperCase()
+
+  const spendingTotal = spending.reduce(
+    (sum, item) => sum + item.amount,
+    0,
+  )
+
+  const retainedPercentage =
+    income > 0 ? Math.round((netCashFlow / income) * 100) : 0
+
+  const progressWidth =
+    income > 0
+      ? Math.max(0, Math.min(100, (netCashFlow / income) * 100))
+      : 0
+
+  const cashOnlineIds = cashOnlineAccounts.flatMap((account) =>
+    account.id === undefined ? [] : [account.id],
+  )
+
+  const cashOnlineMonthlyTransactions = transactions.filter(
+    (transaction) => {
+      if (
+        transaction.accountId == null ||
+        !cashOnlineIds.includes(transaction.accountId)
+      ) {
+        return false
+      }
+
+      const date = new Date(`${transaction.date}T00:00:00Z`)
+
+      return (
+        date.getUTCFullYear() === selectedMonth.getUTCFullYear() &&
+        date.getUTCMonth() === selectedMonth.getUTCMonth()
+      )
+    },
+  )
+
+  const cashOnlineIncome = cashOnlineMonthlyTransactions
+    .filter((transaction) => transaction.type === 'income')
+    .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+  const cashOnlineExpenses = cashOnlineMonthlyTransactions
+    .filter((transaction) => transaction.type === 'expense')
+    .reduce((sum, transaction) => sum + transaction.amount, 0)
+
+  const cashOnlineBalance = cashOnlineAccounts.reduce(
+    (sum, account) =>
+      sum +
+      (account.id === undefined
+        ? 0
+        : accountBalances.get(account.id) ?? 0),
+    0,
+  )
+
+  const cashOnlineCashFlow = cashOnlineIncome - cashOnlineExpenses
+
+  return (
+    <div className="page-container">
+      <section className="page-heading">
+        <div>
+          <div className="eyebrow">{today}</div>
+          <h1>{greeting}</h1>
+          <p>Here's what's happening with your money.</p>
+        </div>
+
+        <button
+          className="primary-button"
+          onClick={() => navigate('/transactions')}
+        >
+          <Plus size={17} />
+          Add transaction
+        </button>
+      </section>
+
+      <section className="panel month-selector-panel">
+        <div className="month-selector">
+          <button
+            className="icon-button"
+            onClick={() => changeMonth(-1)}
+            aria-label="Previous month"
+          >
+            <ChevronLeft size={19} />
+          </button>
+
+          <div className="month-selector-label">
+            <span className="month-selector-caption">
+              SELECTED PERIOD
+            </span>
+            <strong>{monthLabel}</strong>
+          </div>
+
+          <button
+            className="icon-button"
+            onClick={() => changeMonth(1)}
+            aria-label="Next month"
+            disabled={isCurrentOrFutureMonth}
+          >
+            <ChevronRight size={19} />
+          </button>
+        </div>
+
+        <span className="sample-label">REAL RECORDS</span>
+      </section>
+
+      {/* Permanent combined Cash + Online summary */}
+      <section
+        className="panel afin-account-hero"
+        style={{
+          marginBottom: 16,
+          padding: 24,
+          position: 'relative',
+          overflow: 'hidden',
+          border: '1px solid #344332',
+          background:
+            'linear-gradient(135deg, #202820 0%, #171b17 72%)',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: 16,
+            flexWrap: 'wrap',
+            position: 'relative',
+            zIndex: 1,
+          }}
+        >
+          <div>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+                color: '#b7e4a0',
+                fontSize: 12,
+                letterSpacing: '0.12em',
+                fontWeight: 700,
+                textTransform: 'uppercase',
+              }}
+            >
+              <Wallet size={15} />
+              Cash + Online
+            </div>
+
+            <p
+              style={{
+                color: '#a7afa4',
+                margin: '12px 0 5px',
+                fontSize: 13,
+              }}
+            >
+              Combined available balance
+            </p>
+
+            <div
+              style={{
+                color: '#f1f5ef',
+                fontSize: 'clamp(30px, 4vw, 42px)',
+                fontWeight: 750,
+                letterSpacing: '-0.04em',
+                overflowWrap: 'anywhere',
+              }}
+            >
+              {money(cashOnlineBalance)}
+            </div>
+
+            <p
+              style={{
+                color: '#8e998b',
+                margin: '8px 0 0',
+                fontSize: 12,
+              }}
+            >
+              {cashOnlineAccounts.length} account
+              {cashOnlineAccounts.length === 1 ? '' : 's'} included ·
+              opening balances and transfers included
+            </p>
+          </div>
+
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => navigate('/accounts')}
+          >
+            <Wallet size={16} />
+            Manage accounts
+          </button>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
+            gap: 10,
+            marginTop: 22,
+            position: 'relative',
+            zIndex: 1,
+          }}
+        >
+          {[
+            {
+              label: 'Income this month',
+              value: cashOnlineIncome,
+              color: '#b7e4a0',
+            },
+            {
+              label: 'Expenses this month',
+              value: cashOnlineExpenses,
+              color: '#ef938b',
+            },
+            {
+              label: 'Net cash flow',
+              value: cashOnlineCashFlow,
+              color: '#b7e4a0',
+            },
+          ].map((metric) => (
+            <div
+              key={metric.label}
+              style={{
+                padding: '13px 14px',
+                border: '1px solid #303a2f',
+                background: 'rgba(10,14,10,0.25)',
+                borderRadius: 12,
+              }}
+            >
+              <div
+                style={{
+                  color: '#9aa397',
+                  fontSize: 12,
+                  marginBottom: 7,
+                }}
+              >
+                {metric.label}
+              </div>
+              <strong
+                style={{
+                  color: metric.color,
+                  fontSize: 18,
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {money(metric.value)}
+              </strong>
+            </div>
+          ))}
+        </div>
+
+        <div
+          style={{
+            position: 'absolute',
+            width: 210,
+            height: 210,
+            borderRadius: '50%',
+            background: 'rgba(183,228,160,0.06)',
+            right: -65,
+            top: -90,
+            pointerEvents: 'none',
+          }}
+        />
+      </section>
+
+      {/* Three account view choices */}
+      <section
+        className="panel"
+        style={{ marginBottom: 22, padding: 18 }}
+      >
+        <div className="panel-header" style={{ marginBottom: 15 }}>
+          <div>
+            <h2>Explore accounts</h2>
+            <p>Choose how you want to view your money.</p>
+          </div>
+          <span className="sample-label">ACCOUNT VIEW</span>
+        </div>
+
+        <div
+          style={{
+            display: 'grid',
+            gridTemplateColumns:
+              'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
+            gap: 10,
+          }}
+        >
+          {(
+            [
+              {
+                id: 'combined',
+                title: 'Cash + Online',
+                description: 'See both together',
+                icon: Wallet,
+              },
+              {
+                id: 'savings',
+                title: 'Savings',
+                description: 'Focus on savings accounts',
+                icon: ChartNoAxesCombined,
+              },
+              {
+                id: 'individual',
+                title: 'Individual accounts',
+                description: 'View each account separately',
+                icon: MoreHorizontal,
+              },
+            ] as const
+          ).map((option) => {
+            const Icon = option.icon
+            const active = accountView === option.id
+
+            return (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setAccountView(option.id)}
+                aria-pressed={active}
+                style={{
+                  textAlign: 'left',
+                  padding: 16,
+                  minHeight: 94,
+                  borderRadius: 13,
+                  border: `1px solid ${
+                    active ? '#8dbb79' : '#303630'
+                  }`,
+                  background: active
+                    ? 'linear-gradient(135deg, rgba(183,228,160,0.13), rgba(183,228,160,0.04))'
+                    : '#171b17',
+                  color: '#e8ebe7',
+                  cursor: 'pointer',
+                  boxShadow: active
+                    ? '0 0 0 1px rgba(183,228,160,0.08) inset'
+                    : 'none',
+                  transition: 'all 160ms ease',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    gap: 8,
+                    marginBottom: 12,
+                  }}
+                >
+                  <span
+                    style={{
+                      display: 'grid',
+                      placeItems: 'center',
+                      width: 32,
+                      height: 32,
+                      borderRadius: 9,
+                      background: active
+                        ? 'rgba(183,228,160,0.15)'
+                        : '#232823',
+                      color: active ? '#b7e4a0' : '#a7afa4',
+                    }}
+                  >
+                    <Icon size={17} />
+                  </span>
+
+                  {active && (
+                    <span
+                      style={{
+                        color: '#b7e4a0',
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
+                    >
+                      SELECTED
+                    </span>
+                  )}
+                </div>
+
+                <strong style={{ display: 'block', fontSize: 14 }}>
+                  {option.title}
+                </strong>
+                <span
+                  style={{
+                    display: 'block',
+                    color: '#929990',
+                    fontSize: 12,
+                    marginTop: 5,
+                  }}
+                >
+                  {option.description}
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      {/* Details change according to the selected account view */}
+      <section
+        className="panel"
+        style={{ marginBottom: 22, padding: 22 }}
+      >
+        <div
+          className="panel-header"
+          style={{
+            alignItems: 'flex-start',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <h2>
+              {accountView === 'combined'
+                ? 'Cash + Online overview'
+                : accountView === 'savings'
+                  ? 'Savings overview'
+                  : 'Individual account overview'}
+            </h2>
+            <p>Account activity for {monthLabel}</p>
+          </div>
+          <span className="sample-label">REAL ACCOUNT DATA</span>
+        </div>
+
+        {accountView === 'individual' && accounts.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              flexWrap: 'wrap',
+              gap: 8,
+              margin: '16px 0 4px',
+            }}
+          >
+            {accounts.map((account) =>
+              account.id === undefined ? null : (
+                <button
+                  key={account.id}
+                  type="button"
+                  onClick={() =>
+                    setSelectedAccountDetailId(account.id!)
+                  }
+                  aria-pressed={
+                    selectedAccountDetailId === account.id
+                  }
+                  style={{
+                    border: `1px solid ${
+                      selectedAccountDetailId === account.id
+                        ? '#8dbb79'
+                        : '#303630'
+                    }`,
+                    background:
+                      selectedAccountDetailId === account.id
+                        ? 'rgba(183,228,160,0.1)'
+                        : '#171b17',
+                    color:
+                      selectedAccountDetailId === account.id
+                        ? '#dff2d5'
+                        : '#a7afa4',
+                    borderRadius: 999,
+                    padding: '9px 13px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {account.name}
+                </button>
+              ),
+            )}
+          </div>
+        )}
+
+        {detailAccounts.length === 0 ? (
+          <div style={{ padding: '18px 0 4px' }}>
+            <p className="empty-search">
+              {accounts.length === 0
+                ? "You haven't created any accounts yet."
+                : accountView === 'savings'
+                  ? 'No savings accounts found. Add one from Accounts to see its activity here.'
+                  : 'No Cash or Online accounts found. Check your account names on the Accounts page.'}
+            </p>
+            <button
+              className="primary-button"
+              type="button"
+              onClick={() => navigate('/accounts')}
+            >
+              <Plus size={16} />
+              Manage accounts
+            </button>
+          </div>
+        ) : (
+          <>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns:
+                  'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
+                gap: 12,
+                marginTop: 18,
+              }}
+            >
+              <article className="summary-card">
+                <div className="card-topline">
+                  <span>Current balance</span>
+                  <Wallet size={17} />
+                </div>
+                <div
+                  className="metric-amount"
+                  style={{ overflowWrap: 'anywhere' }}
+                >
+                  {money(selectedAccountsTotal)}
+                </div>
+              </article>
+
+              <article className="summary-card">
+                <div className="card-topline">
+                  <span>Income this month</span>
+                  <ArrowDownRight size={17} color="#8fd5a4" />
+                </div>
+                <div className="metric-amount">
+                  {money(detailedAccountIncome)}
+                </div>
+              </article>
+
+              <article className="summary-card">
+                <div className="card-topline">
+                  <span>Expenses this month</span>
+                  <ArrowUpRight size={17} color="#ef938b" />
+                </div>
+                <div className="metric-amount">
+                  {money(detailedAccountExpenses)}
+                </div>
+              </article>
+
+              <article className="summary-card">
+                <div className="card-topline">
+                  <span>Net cash flow</span>
+                  <ChartNoAxesCombined size={17} />
+                </div>
+                <div
+                  className="metric-amount"
+                  style={{
+                    color:
+                      detailedAccountCashFlow >= 0
+                        ? '#8fd5a4'
+                        : '#ef938b',
+                  }}
+                >
+                  {money(detailedAccountCashFlow)}
+                </div>
+              </article>
+            </div>
+
+            <div style={{ marginTop: 22 }}>
+              <div className="panel-header">
+                <div>
+                  <h2>
+                    {accountView === 'individual' && detailedAccount
+                      ? `${detailedAccount.name} transactions`
+                      : 'Account transactions'}
+                  </h2>
+                  <p>
+                    {detailedAccountTransactions.length} assigned
+                    transaction
+                    {detailedAccountTransactions.length === 1
+                      ? ''
+                      : 's'}
+                  </p>
+                </div>
+                <button
+                  className="text-link"
+                  onClick={() => navigate('/transactions')}
+                >
+                  Manage transactions <ArrowUpRight size={15} />
+                </button>
+              </div>
+
+              {detailedAccountTransactions.length === 0 ? (
+                <p className="empty-search">
+                  No transactions have been assigned to{' '}
+                  {accountView === 'individual' && detailedAccount
+                    ? detailedAccount.name
+                    : 'these accounts'}{' '}
+                  yet.
+                </p>
+              ) : (
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>TRANSACTION</th>
+                        <th>CATEGORY</th>
+                        <th>DATE</th>
+                        <th className="amount-column">AMOUNT</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {detailedAccountTransactions
+                        .slice(0, 5)
+                        .map((transaction) => {
+                          const isIncome =
+                            transaction.type === 'income'
+                          const Icon =
+                            categoryIcons[transaction.category] ??
+                            Wallet
+
+                          return (
+                            <tr key={transaction.id}>
+                              <td>
+                                <div className="transaction-name">
+                                  <span
+                                    className={`transaction-icon ${transaction.type}`}
+                                  >
+                                    {isIncome ? (
+                                      <ArrowDownRight size={16} />
+                                    ) : (
+                                      <Icon size={16} />
+                                    )}
+                                  </span>
+                                  <strong>{transaction.title}</strong>
+                                </div>
+                              </td>
+                              <td>
+                                <span className="category-pill">
+                                  {transaction.category}
+                                </span>
+                              </td>
+                              <td className="date-cell">
+                                {shortDateFormatter.format(
+                                  new Date(
+                                    `${transaction.date}T00:00:00Z`,
+                                  ),
+                                )}
+                              </td>
+                              <td
+                                className={`amount-column ${
+                                  isIncome ? 'amount-income' : ''
+                                }`}
+                              >
+                                {isIncome ? '+' : '−'}
+                                {money(transaction.amount)}
+                              </td>
+                            </tr>
+                          )
+                        })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          </>
+        )}
+      </section>
+
+      <section className="summary-grid">
+        <article className="summary-card balance-card">
+          <div className="card-topline">
+            <span>Net recorded balance</span>
+            <span className="balance-indicator">
+              <span /> FROM YOUR RECORDS
+            </span>
+          </div>
+
+          <div className="balance-amount">
+            {money(recordedBalance)}
+          </div>
+
+          <div className="balance-footer">
+            <span>Assigned account transactions only</span>
+          </div>
+
+          <div className="balance-decoration" />
+        </article>
+
+        <article className="summary-card">
+          <div className="card-topline">
+            <span>Income this month</span>
+            <span className="metric-icon income-icon">
+              <ArrowDownRight size={17} />
+            </span>
+          </div>
+          <div className="metric-amount">{money(income)}</div>
+          <div className="metric-footer">
+            <span>For the selected account view</span>
+          </div>
+        </article>
+
+        <article className="summary-card">
+          <div className="card-topline">
+            <span>Expenses this month</span>
+            <span className="metric-icon expense-icon">
+              <ArrowUpRight size={17} />
+            </span>
+          </div>
+          <div className="metric-amount">{money(expenses)}</div>
+          <div className="metric-footer">
+            <span>For the selected account view</span>
+          </div>
+        </article>
+
+        <article className="summary-card">
+          <div className="card-topline">
+            <span>Net cash flow</span>
+            <span className="metric-icon cashflow-icon">
+              <ChartNoAxesCombined size={17} />
+            </span>
+          </div>
+          <div className="metric-amount">{money(netCashFlow)}</div>
+          <div className="metric-footer">
+            <span>
+              {income > 0
+                ? `${retainedPercentage}% of income retained`
+                : 'No income recorded'}
+            </span>
+          </div>
+          <div className="cashflow-progress">
+            <span style={{ width: `${progressWidth}%` }} />
+          </div>
+        </article>
+      </section>
+
+      <section className="content-grid">
+        <article className="panel cashflow-panel">
+          <div className="panel-header">
+            <div>
+              <h2>Cash flow</h2>
+              <p>Income compared with expenses</p>
+            </div>
+            <span className="subtle-select">
+              Previous 6 months
+            </span>
+          </div>
+
+          <div className="chart-legend">
+            <span>
+              <i className="legend-income" /> Income
+            </span>
+            <span>
+              <i className="legend-expense" /> Expenses
+            </span>
+          </div>
+
+          <div className="chart-container">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={cashFlow}
+                margin={{ top: 10, right: 5, left: -18, bottom: 0 }}
+              >
+                <defs>
+                  <linearGradient
+                    id="incomeGradient"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor="#b7e4a0"
+                      stopOpacity={0.2}
+                    />
+                    <stop
+                      offset="95%"
+                      stopColor="#b7e4a0"
+                      stopOpacity={0}
+                    />
+                  </linearGradient>
+                  <linearGradient
+                    id="expenseGradient"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor="#8fa8e8"
+                      stopOpacity={0.16}
+                    />
+                    <stop
+                      offset="95%"
+                      stopColor="#8fa8e8"
+                      stopOpacity={0}
+                    />
+                  </linearGradient>
+                </defs>
+
+                <CartesianGrid
+                  stroke="#292e29"
+                  strokeDasharray="3 5"
+                  vertical={false}
+                />
+                <XAxis
+                  dataKey="month"
+                  tick={{ fill: '#929990', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <YAxis
+                  tickFormatter={(value) =>
+                    value >= 1000 || value <= -1000
+                      ? `${value / 1000}k`
+                      : String(value)
+                  }
+                  tick={{ fill: '#929990', fontSize: 11 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <Tooltip
+                  formatter={(value) => money(Number(value))}
+                  contentStyle={{
+                    background: '#202420',
+                    border: '1px solid #343a34',
+                    borderRadius: 8,
+                    color: '#e8ebe7',
+                    fontSize: 12,
+                  }}
+                />
+                <Area
+                  type="monotone"
+                  dataKey="income"
+                  name="Income"
+                  stroke="#b7e4a0"
+                  strokeWidth={2}
+                  fill="url(#incomeGradient)"
+                />
+                <Area
+                  type="monotone"
+                  dataKey="expenses"
+                  name="Expenses"
+                  stroke="#8fa8e8"
+                  strokeWidth={2}
+                  fill="url(#expenseGradient)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </article>
+
+        <article className="panel spending-panel">
+          <div className="panel-header">
+            <div>
+              <h2>Spending breakdown</h2>
+              <p>Where your money goes</p>
+            </div>
+            <button
+              className="icon-button"
+              aria-label="Spending options"
+              type="button"
+              onClick={() => navigate('/analytics')}
+            >
+              <MoreHorizontal size={19} />
+            </button>
+          </div>
+
+          <div className="spending-total">
+            {money(spendingTotal)}
+            <span> this month</span>
+          </div>
+
+          {spending.length > 0 ? (
+            <>
+              <div className="spending-bar">
+                {spending.map((item) => (
+                  <span
+                    key={item.name}
+                    style={{
+                      width: `${item.percent}%`,
+                      background: item.color,
+                    }}
+                  />
+                ))}
+              </div>
+
+              <div className="spending-list">
+                {spending.map(
+                  ({
+                    name,
+                    amount,
+                    percent,
+                    color,
+                    icon: Icon,
+                  }) => (
+                    <div className="spending-item" key={name}>
+                      <div className="spending-label">
+                        <span
+                          className="category-icon"
+                          style={{ color }}
+                        >
+                          <Icon size={16} />
+                        </span>
+                        <span>{name}</span>
+                      </div>
+                      <div className="spending-values">
+                        <strong>{money(amount)}</strong>
+                        <span>{Math.round(percent)}%</span>
+                      </div>
+                    </div>
+                  ),
+                )}
+              </div>
+            </>
+          ) : (
+            <p className="empty-search">
+              No expenses recorded for this month.
+            </p>
+          )}
+
+          <button
+            className="text-link"
+            onClick={() => navigate('/analytics')}
+          >
+            View detailed analytics <ArrowUpRight size={15} />
+          </button>
+        </article>
+      </section>
+
+      <section className="panel transactions-panel">
+        <div className="panel-header transaction-heading">
+          <div>
+            <h2>Recent transactions</h2>
+            <p>Activity for {monthLabel}</p>
+          </div>
+          <button
+            className="text-link"
+            onClick={() => navigate('/transactions')}
+          >
+            View all <ArrowUpRight size={15} />
+          </button>
+        </div>
+
+        {loadError && (
+          <p className="empty-search" role="alert">
+            {loadError}
+          </p>
+        )}
+
+        {loadingTransactions && (
+          <p className="empty-search">
+            Loading your saved transactions...
+          </p>
+        )}
+
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>TRANSACTION</th>
+                <th>CATEGORY</th>
+                <th>DATE</th>
+                <th className="amount-column">AMOUNT</th>
+              </tr>
+            </thead>
+            <tbody>
+              {monthlyTransactions.slice(0, 5).map((transaction) => {
+                const isIncome = transaction.type === 'income'
+                const Icon =
+                  categoryIcons[transaction.category] ?? Wallet
+
+                return (
+                  <tr key={transaction.id}>
+                    <td>
+                      <div className="transaction-name">
+                        <span
+                          className={`transaction-icon ${transaction.type}`}
+                        >
+                          {isIncome ? (
+                            <ArrowDownRight size={16} />
+                          ) : (
+                            <Icon size={16} />
+                          )}
+                        </span>
+                        <strong>{transaction.title}</strong>
+                      </div>
+                    </td>
+                    <td>
+                      <span className="category-pill">
+                        {transaction.category}
+                      </span>
+                    </td>
+                    <td className="date-cell">
+                      {shortDateFormatter.format(
+                        new Date(`${transaction.date}T00:00:00Z`),
+                      )}
+                    </td>
+                    <td
+                      className={`amount-column ${
+                        isIncome ? 'amount-income' : ''
+                      }`}
+                    >
+                      {isIncome ? '+' : '−'}
+                      {money(transaction.amount)}
+                    </td>
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+
+          {!loadingTransactions &&
+            !loadError &&
+            monthlyTransactions.length === 0 && (
+              <p className="empty-search">
+                No transactions recorded for this month.
+              </p>
+            )}
+        </div>
+
+        <div className="table-footer">
+          <span>
+            Showing {Math.min(monthlyTransactions.length, 5)} of{' '}
+            {monthlyTransactions.length} transactions
+          </span>
+          <span className="sample-label">LOCAL DATA</span>
+        </div>
+      </section>
+
+      <footer className="app-footer">
+        <span>
+          AFIN <span className="footer-dot">·</span> Personal finance,
+          simplified.
+        </span>
+        <span>
+          <span className="status-dot" /> Local-first workspace
+        </span>
+      </footer>
+    </div>
+  )
+}
+===== src/pages/Transactions.tsx =====
+
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import {
+  Plus,
+  Trash2,
+  ArrowDownRight,
+  ArrowUpRight,
+  Wallet,
+  Pencil,
+  X,
+  Save,
+} from 'lucide-react'
+import {
+  db,
+  type Transaction,
+  type TransactionType,
+  type Account,
+} from '../db'
+
+const categories: Record<TransactionType, string[]> = {
+  income: [
+    'Salary',
+    'Part-time job',
+    'Freelance',
+    'Business',
+    'Investment',
+    'Gift',
+    'Other income',
+  ],
+  expense: [
+    'Food',
+    'Groceries',
+    'Transport',
+    'Housing',
+    'Bills',
+    'Shopping',
+    'Health',
+    'Education',
+    'Entertainment',
+    'Other expense',
+  ],
+}
+
+const money = (amount: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 2,
+  }).format(amount)
+
+const today = () => {
+  const date = new Date()
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+const inputStyle = {
+  width: '100%',
+  padding: '12px',
+  border: '1px solid var(--border, #292e29)',
+  borderRadius: '8px',
+  background: 'var(--panel, #171a17)',
+  color: 'var(--text-primary, #e8ebe7)',
+  fontSize: '14px',
+  boxSizing: 'border-box' as const,
+}
+
+const labelStyle = {
+  display: 'block',
+  marginBottom: '7px',
+  fontSize: '13px',
+  color: 'var(--text-secondary, #929990)',
+}
+
+const secondaryButtonStyle = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: '7px',
+  padding: '9px 12px',
+  border: '1px solid var(--border, #292e29)',
+  borderRadius: '8px',
+  background: 'transparent',
+  color: 'var(--text-primary, #e8ebe7)',
+  cursor: 'pointer',
+  fontSize: '13px',
+}
+
+export default function Transactions() {
+  const [transactions, setTransactions] = useState<Transaction[]>([])
+  const [accounts, setAccounts] = useState<Account[]>([])
+  const [editingId, setEditingId] = useState<number | null>(null)
+
+  const [transactionToDelete, setTransactionToDelete] =
+    useState<Transaction | null>(null)
+  const [deleting, setDeleting] = useState(false)
+
+  const [type, setType] = useState<TransactionType>('expense')
+  const [title, setTitle] = useState('')
+  const [amount, setAmount] = useState('')
+  const [category, setCategory] = useState('Food')
+  const [date, setDate] = useState(today())
+  const [notes, setNotes] = useState('')
+  const [accountId, setAccountId] = useState('')
+
+  const [search, setSearch] = useState('')
+  const [filterType, setFilterType] = useState('all')
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [success, setSuccess] = useState('')
+
+  async function loadTransactions() {
+    try {
+      const saved = await db.transactions
+        .orderBy('date')
+        .reverse()
+        .toArray()
+
+      setTransactions(saved)
+    } catch {
+      setError('Could not load transactions. Please refresh and try again.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  async function loadAccounts() {
+    try {
+      const savedAccounts = await db.accounts.toArray()
+      setAccounts(savedAccounts)
+    } catch {
+      setError('Could not load accounts. Please refresh and try again.')
+    }
+  }
+
+  useEffect(() => {
+    void loadTransactions()
+    void loadAccounts()
+  }, [])
+
+  function resetForm() {
+    setEditingId(null)
+    setType('expense')
+    setTitle('')
+    setAmount('')
+    setCategory('Food')
+    setDate(today())
+    setNotes('')
+    setAccountId('')
+    setError('')
+    setSuccess('')
+  }
+
+  function handleTypeChange(newType: TransactionType) {
+    setType(newType)
+
+    if (!categories[newType].includes(category)) {
+      setCategory(categories[newType][0])
+    }
+  }
+
+  function handleEdit(transaction: Transaction) {
+    if (transaction.id === undefined) {
+      setError('This transaction cannot be edited because its ID is missing.')
+      return
+    }
+
+    setEditingId(transaction.id)
+    setType(transaction.type)
+    setTitle(transaction.title)
+    setAmount(String(transaction.amount))
+    setCategory(transaction.category)
+    setDate(transaction.date)
+    setNotes(transaction.notes ?? '')
+    setAccountId(
+      transaction.accountId !== undefined
+        ? String(transaction.accountId)
+        : '',
+    )
+    setError('')
+    setSuccess('')
+
+    document.getElementById('transaction-form')?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    })
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    setError('')
+    setSuccess('')
+
+    const numericAmount = Number(amount)
+
+    if (!title.trim()) {
+      setError('Please enter a transaction name.')
+      return
+    }
+
+    if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
+      setError('Please enter an amount greater than zero.')
+      return
+    }
+
+    if (!date) {
+      setError('Please select a date.')
+      return
+    }
+
+    if (!categories[type].includes(category)) {
+      setError('Please select a valid category.')
+      return
+    }
+
+    if (accounts.length > 0 && !accountId) {
+      setError('Please select the AFIN account for this transaction.')
+      return
+    }
+
+    if (
+      accountId &&
+      !accounts.some((account) => account.id === Number(accountId))
+    ) {
+      setError('The selected account no longer exists. Please select another.')
+      return
+    }
+
+    setSaving(true)
+
+    try {
+      const transactionData = {
+        title: title.trim(),
+        amount: numericAmount,
+        type,
+        category,
+        date,
+        notes: notes.trim(),
+        accountId: accountId ? Number(accountId) : undefined,
+      }
+
+      if (editingId !== null) {
+        const existing = await db.transactions.get(editingId)
+
+        if (!existing) {
+          setError(
+            'This transaction no longer exists. Refresh the transaction list and try again.',
+          )
+          return
+        }
+
+        await db.transactions.update(editingId, transactionData)
+        setSuccess('Transaction updated successfully.')
+      } else {
+        await db.transactions.add({
+          ...transactionData,
+          createdAt: new Date().toISOString(),
+        })
+        setSuccess('Transaction added successfully.')
+      }
+
+      await loadTransactions()
+
+      setEditingId(null)
+      setType('expense')
+      setTitle('')
+      setAmount('')
+      setCategory('Food')
+      setDate(today())
+      setNotes('')
+      setAccountId('')
+    } catch {
+      setError(
+        editingId !== null
+          ? 'Could not update this transaction. Please try again.'
+          : 'Could not save this transaction. Please try again.',
+      )
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function handleDelete(transaction: Transaction) {
+    setError('')
+    setSuccess('')
+    setTransactionToDelete(transaction)
+  }
+
+  async function confirmDelete() {
+    const transaction = transactionToDelete
+
+    if (transaction?.id === undefined || deleting) return
+
+    setDeleting(true)
+
+    try {
+      await db.transactions.delete(transaction.id)
+
+      setTransactions((current) =>
+        current.filter((item) => item.id !== transaction.id),
+      )
+
+      if (editingId === transaction.id) {
+        resetForm()
+      }
+
+      setError('')
+      setSuccess('Transaction deleted.')
+      setTransactionToDelete(null)
+    } catch {
+      setError('Could not delete this transaction. Please try again.')
+    } finally {
+      setDeleting(false)
+    }
+  }
+
+  const filteredTransactions = transactions.filter((transaction) => {
+    const query = search.trim().toLowerCase()
+
+    const accountName =
+      accounts.find((account) => account.id === transaction.accountId)?.name ??
+      ''
+
+    const matchesSearch =
+      transaction.title.toLowerCase().includes(query) ||
+      transaction.category.toLowerCase().includes(query) ||
+      (transaction.notes ?? '').toLowerCase().includes(query) ||
+      accountName.toLowerCase().includes(query)
+
+    const matchesType =
+      filterType === 'all' || transaction.type === filterType
+
+    return matchesSearch && matchesType
+  })
+
+  const totalIncome = transactions
+    .filter((transaction) => transaction.type === 'income')
+    .reduce((total, transaction) => total + transaction.amount, 0)
+
+  const totalExpenses = transactions
+    .filter((transaction) => transaction.type === 'expense')
+    .reduce((total, transaction) => total + transaction.amount, 0)
+
+  const netCashFlow = totalIncome - totalExpenses
+
+  return (
+    <div style={{ paddingBottom: '32px' }}>
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '16px',
+          flexWrap: 'wrap',
+          marginBottom: '24px',
+        }}
+      >
+        <div>
+          <h1 style={{ fontSize: '25px', margin: '0 0 8px' }}>
+            Transactions
+          </h1>
+          <p
+            style={{
+              margin: 0,
+              color: 'var(--text-secondary, #929990)',
+              fontSize: '14px',
+            }}
+          >
+            Record and manage your income and expenses.
+          </p>
+        </div>
+
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+            color: 'var(--text-secondary, #929990)',
+            fontSize: '13px',
+          }}
+        >
+          <Wallet size={17} />
+          Saved locally on this device
+        </div>
+      </div>
+
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+          gap: '14px',
+          marginBottom: '24px',
+        }}
+      >
+        <SummaryCard
+          title="Total income"
+          amount={money(totalIncome)}
+          color="var(--positive, #8fd5a4)"
+          icon={<ArrowUpRight size={19} />}
+        />
+
+        <SummaryCard
+          title="Total expenses"
+          amount={money(totalExpenses)}
+          color="var(--negative, #ef938b)"
+          icon={<ArrowDownRight size={19} />}
+        />
+
+        <SummaryCard
+          title="Net cash flow"
+          amount={money(netCashFlow)}
+          color={
+            netCashFlow >= 0
+              ? 'var(--positive, #8fd5a4)'
+              : 'var(--negative, #ef938b)'
+          }
+          icon={<Wallet size={19} />}
+        />
+      </div>
+
+      <section
+        id="transaction-form"
+        style={{
+          background: 'var(--panel, #171a17)',
+          border: '1px solid var(--border, #292e29)',
+          borderRadius: '14px',
+          padding: '22px',
+          marginBottom: '24px',
+          scrollMarginTop: '24px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: '12px',
+            flexWrap: 'wrap',
+            marginBottom: '20px',
+          }}
+        >
+          <h2 style={{ fontSize: '18px', margin: 0 }}>
+            {editingId !== null ? 'Edit transaction' : 'Add transaction'}
+          </h2>
+
+          {editingId !== null && (
+            <button
+              type="button"
+              style={secondaryButtonStyle}
+              onClick={resetForm}
+              disabled={saving}
+            >
+              <X size={16} />
+              Cancel editing
+            </button>
+          )}
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <div
+            style={{
+              display: 'flex',
+              gap: '8px',
+              marginBottom: '20px',
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => handleTypeChange('expense')}
+              style={{
+                flex: 1,
+                padding: '11px',
+                borderRadius: '8px',
+                border:
+                  type === 'expense'
+                    ? '1px solid var(--negative, #ef938b)'
+                    : '1px solid var(--border, #292e29)',
+                background:
+                  type === 'expense'
+                    ? 'rgba(239, 147, 139, 0.10)'
+                    : 'transparent',
+                color:
+                  type === 'expense'
+                    ? 'var(--negative, #ef938b)'
+                    : 'var(--text-secondary, #929990)',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Expense
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleTypeChange('income')}
+              style={{
+                flex: 1,
+                padding: '11px',
+                borderRadius: '8px',
+                border:
+                  type === 'income'
+                    ? '1px solid var(--positive, #8fd5a4)'
+                    : '1px solid var(--border, #292e29)',
+                background:
+                  type === 'income'
+                    ? 'rgba(143, 213, 164, 0.10)'
+                    : 'transparent',
+                color:
+                  type === 'income'
+                    ? 'var(--positive, #8fd5a4)'
+                    : 'var(--text-secondary, #929990)',
+                cursor: 'pointer',
+                fontWeight: 600,
+              }}
+            >
+              Income
+            </button>
+          </div>
+
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              gap: '18px',
+            }}
+          >
+            <div>
+              <label htmlFor="transaction-title" style={labelStyle}>
+                Transaction name
+              </label>
+              <input
+                id="transaction-title"
+                value={title}
+                onChange={(event) => setTitle(event.target.value)}
+                placeholder={
+                  type === 'income'
+                    ? 'e.g. Part-time job'
+                    : 'e.g. Groceries'
+                }
+                style={inputStyle}
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="transaction-amount" style={labelStyle}>
+                Amount (₹)
+              </label>
+              <input
+                id="transaction-amount"
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={amount}
+                onChange={(event) => setAmount(event.target.value)}
+                placeholder="0.00"
+                style={inputStyle}
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="transaction-category" style={labelStyle}>
+                Category
+              </label>
+              <select
+                id="transaction-category"
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                style={inputStyle}
+              >
+                {categories[type].map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="transaction-date" style={labelStyle}>
+                Date
+              </label>
+              <input
+                id="transaction-date"
+                type="date"
+                value={date}
+                onChange={(event) => setDate(event.target.value)}
+                style={inputStyle}
+                required
+              />
+            </div>
+
+            <div>
+              <label htmlFor="transaction-account" style={labelStyle}>
+                AFIN account {accounts.length > 0 ? '' : '(optional)'}
+              </label>
+              <select
+                id="transaction-account"
+                value={accountId}
+                onChange={(event) => setAccountId(event.target.value)}
+                style={inputStyle}
+                required={accounts.length > 0}
+              >
+                <option value="">
+                  {accounts.length > 0
+                    ? 'Select an account'
+                    : 'No accounts created'}
+                </option>
+                {accounts.map((account) => (
+                  <option
+                    key={account.id}
+                    value={String(account.id)}
+                  >
+                    {account.name}
+                  </option>
+                ))}
+              </select>
+              <p
+                style={{
+                  margin: '6px 0 0',
+                  color: 'var(--text-secondary, #929990)',
+                  fontSize: '12px',
+                }}
+              >
+                Choose which of your AFIN accounts this money comes from or
+                goes into.
+              </p>
+              {accounts.length === 0 && (
+                <p
+                  style={{
+                    margin: '6px 0 0',
+                    color: 'var(--text-secondary, #929990)',
+                    fontSize: '12px',
+                  }}
+                >
+                  Create an account on the Accounts page to assign transactions.
+                </p>
+              )}
+            </div>
+
+            <div style={{ gridColumn: '1 / -1' }}>
+              <label htmlFor="transaction-notes" style={labelStyle}>
+                Notes (optional)
+              </label>
+              <textarea
+                id="transaction-notes"
+                value={notes}
+                onChange={(event) => setNotes(event.target.value)}
+                placeholder="Add any extra details..."
+                rows={2}
+                style={{ ...inputStyle, resize: 'vertical' }}
+              />
+            </div>
+          </div>
+
+          {error && (
+            <p
+              role="alert"
+              style={{
+                color: 'var(--negative, #ef938b)',
+                fontSize: '13px',
+                margin: '16px 0 0',
+              }}
+            >
+              {error}
+            </p>
+          )}
+
+          {success && (
+            <p
+              role="status"
+              style={{
+                color: 'var(--positive, #8fd5a4)',
+                fontSize: '13px',
+                margin: '16px 0 0',
+              }}
+            >
+              {success}
+            </p>
+          )}
+
+          <div
+            style={{
+              display: 'flex',
+              gap: '10px',
+              flexWrap: 'wrap',
+              marginTop: '20px',
+            }}
+          >
+            <button
+              type="submit"
+              disabled={saving}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: '8px',
+                padding: '12px 18px',
+                border: 'none',
+                borderRadius: '8px',
+                background: 'var(--accent, #b7e4a0)',
+                color: '#151a13',
+                fontWeight: 700,
+                cursor: saving ? 'wait' : 'pointer',
+                opacity: saving ? 0.7 : 1,
+              }}
+            >
+              {editingId !== null ? <Save size={17} /> : <Plus size={17} />}
+              {saving
+                ? 'Saving...'
+                : editingId !== null
+                  ? 'Save changes'
+                  : 'Add transaction'}
+            </button>
+
+            {editingId !== null && (
+              <button
+                type="button"
+                onClick={resetForm}
+                disabled={saving}
+                style={secondaryButtonStyle}
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      </section>
+
+      <section
+        style={{
+          background: 'var(--panel, #171a17)',
+          border: '1px solid var(--border, #292e29)',
+          borderRadius: '14px',
+          padding: '22px',
+        }}
+      >
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            gap: '14px',
+            flexWrap: 'wrap',
+            marginBottom: '20px',
+          }}
+        >
+          <div>
+            <h2 style={{ fontSize: '18px', margin: '0 0 6px' }}>
+              All transactions
+            </h2>
+            <p
+              style={{
+                color: 'var(--text-secondary, #929990)',
+                fontSize: '13px',
+                margin: 0,
+              }}
+            >
+              {filteredTransactions.length} transaction
+              {filteredTransactions.length === 1 ? '' : 's'}
+            </p>
+          </div>
+
+          <div
+            style={{
+              display: 'flex',
+              gap: '10px',
+              flexWrap: 'wrap',
+              flex: '1 1 280px',
+              justifyContent: 'flex-end',
+            }}
+          >
+            <input
+              aria-label="Search transactions"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search transactions or accounts..."
+              style={{ ...inputStyle, width: 'min(100%, 250px)' }}
+            />
+
+            <select
+              aria-label="Filter transaction type"
+              value={filterType}
+              onChange={(event) => setFilterType(event.target.value)}
+              style={{ ...inputStyle, width: 'auto', minWidth: '130px' }}
+            >
+              <option value="all">All types</option>
+              <option value="income">Income</option>
+              <option value="expense">Expenses</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <p style={{ color: 'var(--text-secondary, #929990)' }}>
+            Loading transactions...
+          </p>
+        ) : filteredTransactions.length === 0 ? (
+          <div
+            style={{
+              textAlign: 'center',
+              padding: '36px 12px',
+              color: 'var(--text-secondary, #929990)',
+            }}
+          >
+            <Wallet size={30} style={{ marginBottom: '12px' }} />
+            <p
+              style={{
+                margin: '0 0 6px',
+                color: 'var(--text-primary, #e8ebe7)',
+              }}
+            >
+              No transactions found
+            </p>
+            <p style={{ fontSize: '13px', margin: 0 }}>
+              Add your first transaction above, or change your search.
+            </p>
+          </div>
+        ) : (
+          <div style={{ overflowX: 'auto' }}>
+            <table
+              style={{
+                width: '100%',
+                borderCollapse: 'collapse',
+                textAlign: 'left',
+                minWidth: '700px',
+              }}
+            >
+              <thead>
+                <tr
+                  style={{
+                    color: 'var(--text-secondary, #929990)',
+                    fontSize: '12px',
+                    borderBottom: '1px solid var(--border, #292e29)',
+                  }}
+                >
+                  <th style={{ padding: '12px 10px' }}>TRANSACTION</th>
+                  <th style={{ padding: '12px 10px' }}>CATEGORY</th>
+                  <th style={{ padding: '12px 10px' }}>ACCOUNT</th>
+                  <th style={{ padding: '12px 10px' }}>DATE</th>
+                  <th style={{ padding: '12px 10px', textAlign: 'right' }}>
+                    AMOUNT
+                  </th>
+                  <th style={{ padding: '12px 10px', textAlign: 'right' }}>
+                    ACTIONS
+                  </th>
+                </tr>
+              </thead>
+
+              <tbody>
+                {filteredTransactions.map((transaction) => {
+                  const account = accounts.find(
+                    (item) => item.id === transaction.accountId,
+                  )
+
+                  return (
+                    <tr
+                      key={transaction.id}
+                      style={{
+                        borderBottom: '1px solid var(--border, #292e29)',
+                      }}
+                    >
+                      <td style={{ padding: '15px 10px' }}>
+                        <div style={{ fontSize: '14px', fontWeight: 600 }}>
+                          {transaction.title}
+                        </div>
+                        {transaction.notes && (
+                          <div
+                            style={{
+                              color: 'var(--text-secondary, #929990)',
+                              fontSize: '12px',
+                              marginTop: '4px',
+                            }}
+                          >
+                            {transaction.notes}
+                          </div>
+                        )}
+                      </td>
+
+                      <td
+                        style={{
+                          padding: '15px 10px',
+                          fontSize: '13px',
+                          color: 'var(--text-secondary, #929990)',
+                        }}
+                      >
+                        {transaction.category}
+                      </td>
+
+                      <td
+                        style={{
+                          padding: '15px 10px',
+                          fontSize: '13px',
+                          color: 'var(--text-secondary, #929990)',
+                        }}
+                      >
+                        {account?.name ?? 'Unassigned'}
+                      </td>
+
+                      <td
+                        style={{
+                          padding: '15px 10px',
+                          fontSize: '13px',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        {new Date(
+                          `${transaction.date}T00:00:00`,
+                        ).toLocaleDateString('en-IN', {
+                          day: 'numeric',
+                          month: 'short',
+                          year: 'numeric',
+                        })}
+                      </td>
+
+                      <td
+                        style={{
+                          padding: '15px 10px',
+                          textAlign: 'right',
+                          whiteSpace: 'nowrap',
+                          fontWeight: 600,
+                          color:
+                            transaction.type === 'income'
+                              ? 'var(--positive, #8fd5a4)'
+                              : 'var(--negative, #ef938b)',
+                        }}
+                      >
+                        {transaction.type === 'income' ? '+' : '-'}
+                        {money(transaction.amount)}
+                      </td>
+
+                      <td
+                        style={{
+                          padding: '15px 10px',
+                          textAlign: 'right',
+                          whiteSpace: 'nowrap',
+                        }}
+                      >
+                        <div style={{ display: 'inline-flex', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(transaction)}
+                            aria-label={`Edit ${transaction.title}`}
+                            title="Edit transaction"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: '8px',
+                              border: '1px solid var(--border, #292e29)',
+                              borderRadius: '7px',
+                              background: 'transparent',
+                              color: 'var(--text-primary, #e8ebe7)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Pencil size={16} />
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(transaction)}
+                            aria-label={`Delete ${transaction.title}`}
+                            title="Delete transaction"
+                            style={{
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              padding: '8px',
+                              border: '1px solid var(--border, #292e29)',
+                              borderRadius: '7px',
+                              background: 'transparent',
+                              color: 'var(--negative, #ef938b)',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {transactionToDelete && (
+        <div
+          onClick={() => {
+            if (!deleting) setTransactionToDelete(null)
+          }}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 1000,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '20px',
+            background: 'rgba(0, 0, 0, 0.72)',
+            backdropFilter: 'blur(6px)',
+          }}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-modal-title"
+            aria-describedby="delete-modal-description"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: '100%',
+              maxWidth: '390px',
+              padding: '28px',
+              borderRadius: '20px',
+              background: 'var(--panel, #171a17)',
+              border: '1px solid var(--border, #292e29)',
+              boxShadow: '0 24px 80px rgba(0, 0, 0, 0.45)',
+              boxSizing: 'border-box',
+            }}
+          >
+            <div style={{ textAlign: 'center' }}>
+              <div
+                style={{
+                  width: '58px',
+                  height: '58px',
+                  borderRadius: '50%',
+                  background: 'rgba(239, 147, 139, 0.12)',
+                  border: '1px solid rgba(239, 147, 139, 0.22)',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  margin: '0 auto 18px',
+                }}
+              >
+                <Trash2 size={25} color="#ef938b" />
+              </div>
+
+              <h2
+                id="delete-modal-title"
+                style={{
+                  margin: '0 0 10px',
+                  fontSize: '21px',
+                  color: 'var(--text-primary, #e8ebe7)',
+                }}
+              >
+                Delete transaction?
+              </h2>
+
+              <p
+                id="delete-modal-description"
+                style={{
+                  margin: '0 0 22px',
+                  fontSize: '13px',
+                  lineHeight: 1.6,
+                  color: 'var(--text-secondary, #929990)',
+                }}
+              >
+                This transaction will be permanently removed from your records.
+              </p>
+            </div>
+
+            <div
+              style={{
+                padding: '16px',
+                marginBottom: '22px',
+                borderRadius: '12px',
+                background: '#101210',
+                border: '1px solid var(--border, #292e29)',
+              }}
+            >
+              <div
+                style={{
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  color: 'var(--text-primary, #e8ebe7)',
+                  overflowWrap: 'anywhere',
+                }}
+              >
+                {transactionToDelete.title}
+              </div>
+
+              <div
+                style={{
+                  marginTop: '8px',
+                  fontSize: '21px',
+                  fontWeight: 700,
+                  color:
+                    transactionToDelete.type === 'income'
+                      ? 'var(--positive, #8fd5a4)'
+                      : 'var(--negative, #ef938b)',
+                }}
+              >
+                {transactionToDelete.type === 'income' ? '+' : '−'}
+                {money(transactionToDelete.amount)}
+              </div>
+
+              <div
+                style={{
+                  marginTop: '6px',
+                  fontSize: '12px',
+                  color: 'var(--text-secondary, #929990)',
+                }}
+              >
+                {transactionToDelete.category} ·{' '}
+                {transactionToDelete.type === 'income' ? 'Income' : 'Expense'}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setTransactionToDelete(null)}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: '1px solid var(--border, #292e29)',
+                  background: '#222622',
+                  color: 'var(--text-primary, #e8ebe7)',
+                  fontSize: '14px',
+                  fontWeight: 600,
+                  cursor: deleting ? 'wait' : 'pointer',
+                }}
+              >
+                Cancel
+              </button>
+
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void confirmDelete()}
+                style={{
+                  flex: 1,
+                  padding: '12px',
+                  borderRadius: '10px',
+                  border: '1px solid #ef938b',
+                  background: '#ef938b',
+                  color: '#251614',
+                  fontSize: '14px',
+                  fontWeight: 700,
+                  cursor: deleting ? 'wait' : 'pointer',
+                  opacity: deleting ? 0.7 : 1,
+                }}
+              >
+                {deleting ? 'Deleting...' : 'Delete'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+interface SummaryCardProps {
+  title: string
+  amount: string
+  color: string
+  icon: ReactNode
+}
+
+function SummaryCard({ title, amount, color, icon }: SummaryCardProps) {
+  return (
+    <div
+      style={{
+        padding: '20px',
+        border: '1px solid var(--border, #292e29)',
+        borderRadius: '12px',
+        background: 'var(--panel, #171a17)',
+        minWidth: 0,
+      }}
+    >
+      <div
+        style={{
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          gap: '8px',
+          color: 'var(--text-secondary, #929990)',
+          fontSize: '13px',
+          marginBottom: '15px',
+        }}
+      >
+        <span>{title}</span>
+        <span style={{ color }}>{icon}</span>
+      </div>
+
+      <div
+        style={{
+          fontSize: 'clamp(18px, 3vw, 24px)',
+          fontWeight: 700,
+          color,
+          overflowWrap: 'anywhere',
+        }}
+      >
+        {amount}
+      </div>
+    </div>
+  )
+}
+
+===== package.json =====
+{
+  "name": "afin",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "eslint .",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "dexie": "^4.4.7",
+    "lucide-react": "^1.61.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.4",
+    "recharts": "^3.10.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@tailwindcss/vite": "^4.3.3",
+    "@types/node": "^24.19.2",
+    "@types/react": "^19.3.0",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.1.2",
+    "eslint": "^10.13.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.7",
+    "globals": "^17.13.0",
+    "tailwindcss": "^4.3.3",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.71.2",
+    "vite": "^8.3.4",
+    "vite-plugin-pwa": "^2.0.0",
+    "vitest": "^5.0.5"
+  }
+}
+
+===== vite.config.ts =====
+
+import { defineConfig } from 'vite'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import { VitePWA } from 'vite-plugin-pwa'
+
+export default defineConfig({
+  plugins: [
+    react(),
+    tailwindcss(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg'],
+      manifest: {
+        name: 'AFIN — Personal Finance',
+        short_name: 'AFIN',
+        description: 'Your private personal finance tracker.',
+        theme_color: '#101210',
+        background_color: '#101210',
+        display: 'standalone',
+        start_url: '/',
+        icons: [
+          {
+            src: 'pwa-192x192.png',
+            sizes: '192x192',
+            type: 'image/png',
+          },
+          {
+            src: 'pwa-512x512.png',
+            sizes: '512x512',
+            type: 'image/png',
+          },
+        ],
+      },
+    }),
+  ],
+})
+

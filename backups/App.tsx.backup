@@ -1,0 +1,232 @@
+
+import { useState } from 'react'
+import {
+  LayoutDashboard, ArrowLeftRight, ChartNoAxesCombined,
+  Wallet, Landmark, Settings, Search, Bell, Plus,
+  ArrowUpRight, ArrowDownRight, MoreHorizontal,
+  Utensils, Car, ShoppingBag, House, Zap, CircleHelp,
+  Menu, X, ChevronDown,
+} from 'lucide-react'
+import {
+  AreaChart, Area, XAxis, YAxis, CartesianGrid,
+  Tooltip, ResponsiveContainer,
+} from 'recharts'
+import './App.css'
+
+const navigation = [
+  { label: 'Overview', icon: LayoutDashboard },
+  { label: 'Transactions', icon: ArrowLeftRight },
+  { label: 'Analytics', icon: ChartNoAxesCombined },
+  { label: 'Budgets', icon: Wallet },
+  { label: 'Accounts', icon: Landmark },
+]
+
+const cashFlow = [
+  { month: 'May', income: 52000, expenses: 31500 },
+  { month: 'Jun', income: 61000, expenses: 38200 },
+  { month: 'Jul', income: 57000, expenses: 34700 },
+  { month: 'Aug', income: 68000, expenses: 41500 },
+  { month: 'Sep', income: 63000, expenses: 36800 },
+  { month: 'Oct', income: 72000, expenses: 42100 },
+]
+
+const transactions = [
+  { name: 'Monthly salary', category: 'Income', date: 'Oct 24, 2026', amount: 45000, type: 'income', icon: ArrowDownRight },
+  { name: 'Grocery store', category: 'Food & groceries', date: 'Oct 24, 2026', amount: -1850, type: 'expense', icon: ShoppingBag },
+  { name: 'Electricity bill', category: 'Utilities', date: 'Oct 23, 2026', amount: -1240, type: 'expense', icon: Zap },
+  { name: 'Lunch', category: 'Food & dining', date: 'Oct 23, 2026', amount: -320, type: 'expense', icon: Utensils },
+  { name: 'Cab ride', category: 'Transport', date: 'Oct 22, 2026', amount: -460, type: 'expense', icon: Car },
+]
+
+const spending = [
+  { name: 'Housing', amount: 12000, percent: 38, color: '#b7e4a0', icon: House },
+  { name: 'Food & dining', amount: 6800, percent: 22, color: '#8fa8e8', icon: Utensils },
+  { name: 'Transport', amount: 4200, percent: 14, color: '#dfb17d', icon: Car },
+  { name: 'Shopping', amount: 3500, percent: 11, color: '#c5a1e8', icon: ShoppingBag },
+]
+
+const money = (value: number) =>
+  new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: 0,
+  }).format(value)
+
+function App() {
+  const [activePage, setActivePage] = useState('Overview')
+  const [mobileMenu, setMobileMenu] = useState(false)
+  const [search, setSearch] = useState('')
+
+  return (
+    <div className="app-shell">
+      <aside className={`sidebar ${mobileMenu ? 'sidebar-open' : ''}`}>
+        <div className="brand">
+          <div className="brand-mark">a.</div>
+          <div>
+            <div className="brand-name">afin</div>
+            <div className="brand-caption">PERSONAL FINANCE</div>
+          </div>
+          <button className="mobile-close icon-button" onClick={() => setMobileMenu(false)} aria-label="Close menu"><X size={18} /></button>
+        </div>
+
+        <div className="nav-label">WORKSPACE</div>
+        <nav className="main-nav">
+          {navigation.map(({ label, icon: Icon }) => (
+            <button
+              key={label}
+              className={`nav-item ${activePage === label ? 'nav-active' : ''}`}
+              onClick={() => { setActivePage(label); setMobileMenu(false) }}
+            >
+              <Icon size={18} strokeWidth={1.7} />
+              <span>{label}</span>
+              {label === 'Transactions' && <span className="nav-count">24</span>}
+            </button>
+          ))}
+        </nav>
+
+        <div className="sidebar-bottom">
+          <div className="sidebar-note">
+            <div className="note-icon"><CircleHelp size={17} /></div>
+            <div>
+              <strong>Your finances, your data.</strong>
+              <p>Stored locally on this device.</p>
+            </div>
+          </div>
+          <button className="nav-item" onClick={() => setActivePage('Settings')}>
+            <Settings size={18} strokeWidth={1.7} /><span>Settings</span>
+          </button>
+          <div className="profile">
+            <div className="avatar">A</div>
+            <div className="profile-info"><strong>My workspace</strong><span>Personal account</span></div>
+            <MoreHorizontal size={19} className="muted-icon" />
+          </div>
+        </div>
+      </aside>
+
+      {mobileMenu && <button className="sidebar-overlay" aria-label="Close navigation" onClick={() => setMobileMenu(false)} />}
+
+      <main className="main-content">
+        <header className="topbar">
+          <div className="topbar-left">
+            <button className="mobile-menu-button icon-button" onClick={() => setMobileMenu(true)} aria-label="Open menu"><Menu size={20} /></button>
+            <div className="breadcrumb">Workspace <span>/</span> <strong>{activePage}</strong></div>
+          </div>
+          <div className="topbar-actions">
+            <label className="search-box">
+              <Search size={16} />
+              <input placeholder="Search transactions..." value={search} onChange={e => setSearch(e.target.value)} />
+              <kbd>⌘ K</kbd>
+            </label>
+            <button className="icon-button notification-button" aria-label="Notifications"><Bell size={18} /></button>
+            <button className="period-select">Oct 2026 <ChevronDown size={15} /></button>
+          </div>
+        </header>
+
+        <div className="page-container">
+          <section className="page-heading">
+            <div>
+              <div className="eyebrow">SATURDAY, OCTOBER 25, 2026</div>
+              <h1>Good afternoon.</h1>
+              <p>Here's what's happening with your money.</p>
+            </div>
+            <button className="primary-button" onClick={() => alert('Transaction form will be implemented next.')}>
+              <Plus size={17} /> Add transaction
+            </button>
+          </section>
+
+          <section className="summary-grid">
+            <article className="summary-card balance-card">
+              <div className="card-topline"><span>Total balance</span><span className="balance-indicator"><span /> ALL ACCOUNTS</span></div>
+              <div className="balance-amount">{money(124850)}</div>
+              <div className="balance-footer"><span className="trend-positive"><ArrowUpRight size={15} /> 8.2%</span><span>vs. last month</span></div>
+              <div className="balance-decoration" />
+            </article>
+            <article className="summary-card">
+              <div className="card-topline"><span>Monthly income</span><span className="metric-icon income-icon"><ArrowDownRight size={17} /></span></div>
+              <div className="metric-amount">{money(72000)}</div>
+              <div className="metric-footer"><span className="trend-positive">+12.5%</span><span>vs. last month</span></div>
+              <div className="mini-bars">{[30, 45, 38, 58, 47, 70, 54, 83, 62, 100, 72, 90].map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}</div>
+            </article>
+            <article className="summary-card">
+              <div className="card-topline"><span>Monthly expenses</span><span className="metric-icon expense-icon"><ArrowUpRight size={17} /></span></div>
+              <div className="metric-amount">{money(42100)}</div>
+              <div className="metric-footer"><span className="trend-negative">+4.3%</span><span>vs. last month</span></div>
+              <div className="mini-bars expense-bars">{[50, 38, 55, 42, 70, 48, 60, 43, 75, 58, 82, 67].map((h, i) => <span key={i} style={{ height: `${h}%` }} />)}</div>
+            </article>
+            <article className="summary-card">
+              <div className="card-topline"><span>Net cash flow</span><span className="metric-icon cashflow-icon"><ChartNoAxesCombined size={17} /></span></div>
+              <div className="metric-amount">{money(29900)}</div>
+              <div className="metric-footer"><span className="trend-positive">41.5%</span><span>of income saved</span></div>
+              <div className="cashflow-progress"><span /></div>
+            </article>
+          </section>
+
+          <section className="content-grid">
+            <article className="panel cashflow-panel">
+              <div className="panel-header">
+                <div><h2>Cash flow</h2><p>Income compared with expenses</p></div>
+                <button className="subtle-select">Last 6 months <ChevronDown size={14} /></button>
+              </div>
+              <div className="chart-legend"><span><i className="legend-income" /> Income</span><span><i className="legend-expense" /> Expenses</span></div>
+              <div className="chart-container">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={cashFlow} margin={{ top: 10, right: 5, left: -18, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="incomeGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#b7e4a0" stopOpacity={0.2} /><stop offset="95%" stopColor="#b7e4a0" stopOpacity={0} /></linearGradient>
+                      <linearGradient id="expenseGradient" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#8fa8e8" stopOpacity={0.16} /><stop offset="95%" stopColor="#8fa8e8" stopOpacity={0} /></linearGradient>
+                    </defs>
+                    <CartesianGrid stroke="#292e29" strokeDasharray="3 5" vertical={false} />
+                    <XAxis dataKey="month" tick={{ fill: '#929990', fontSize: 12 }} axisLine={false} tickLine={false} dy={10} />
+                    <YAxis tickFormatter={v => `${v / 1000}k`} tick={{ fill: '#929990', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip formatter={(value) => money(Number(value))} contentStyle={{ background: '#202420', border: '1px solid #343a34', borderRadius: 8, color: '#e8ebe7', fontSize: 12 }} />
+                    <Area type="monotone" dataKey="income" stroke="#b7e4a0" strokeWidth={2} fill="url(#incomeGradient)" />
+                    <Area type="monotone" dataKey="expenses" stroke="#8fa8e8" strokeWidth={2} fill="url(#expenseGradient)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            </article>
+
+            <article className="panel spending-panel">
+              <div className="panel-header"><div><h2>Spending breakdown</h2><p>Where your money goes</p></div><button className="icon-button" aria-label="More spending options"><MoreHorizontal size={19} /></button></div>
+              <div className="spending-total">{money(spending.reduce((sum, item) => sum + item.amount, 0))}<span> this month</span></div>
+              <div className="spending-bar">{spending.map(item => <span key={item.name} style={{ width: `${item.percent}%`, background: item.color }} />)}</div>
+              <div className="spending-list">
+                {spending.map(({ name, amount, percent, color, icon: Icon }) => (
+                  <div className="spending-item" key={name}>
+                    <div className="spending-label"><span className="category-icon" style={{ color }}><Icon size={16} /></span><span>{name}</span></div>
+                    <div className="spending-values"><strong>{money(amount)}</strong><span>{percent}%</span></div>
+                  </div>
+                ))}
+              </div>
+              <button className="text-link" onClick={() => setActivePage('Analytics')}>View detailed analytics <ArrowUpRight size={15} /></button>
+            </article>
+          </section>
+
+          <section className="panel transactions-panel">
+            <div className="panel-header transaction-heading">
+              <div><h2>Recent transactions</h2><p>Your latest financial activity</p></div>
+              <button className="text-link" onClick={() => setActivePage('Transactions')}>View all <ArrowUpRight size={15} /></button>
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>TRANSACTION</th><th>CATEGORY</th><th>DATE</th><th className="amount-column">AMOUNT</th></tr></thead>
+                <tbody>
+                  {transactions.filter(t => `${t.name} ${t.category}`.toLowerCase().includes(search.toLowerCase())).map((t, i) => {
+                    const Icon = t.icon
+                    return <tr key={`${t.name}-${i}`}><td><div className="transaction-name"><span className={`transaction-icon ${t.type}`}><Icon size={16} /></span><strong>{t.name}</strong></div></td><td><span className="category-pill">{t.category}</span></td><td className="date-cell">{t.date}</td><td className={`amount-column ${t.type === 'income' ? 'amount-income' : ''}`}>{t.amount > 0 ? '+' : '−'}{money(Math.abs(t.amount))}</td></tr>
+                  })}
+                </tbody>
+              </table>
+              {transactions.filter(t => `${t.name} ${t.category}`.toLowerCase().includes(search.toLowerCase())).length === 0 && <p className="empty-search">No matching transactions.</p>}
+            </div>
+            <div className="table-footer"><span>Showing {transactions.length} sample transactions</span><span className="sample-label">DEMO DATA</span></div>
+          </section>
+
+          <footer className="app-footer"><span>AFIN <span className="footer-dot">·</span> Personal finance, simplified.</span><span><span className="status-dot" /> Local-first workspace</span></footer>
+        </div>
+      </main>
+    </div>
+  )
+}
+
+export default App

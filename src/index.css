@@ -1,0 +1,69 @@
+
+@import "tailwindcss";
+
+:root {
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI",
+    sans-serif;
+  color: #e8ebe7;
+  background: #101210;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+
+  --app-bg: #101210;
+  --panel: #171a17;
+  --panel-hover: #1d211d;
+  --border: #292e29;
+  --text-primary: #e8ebe7;
+  --text-secondary: #929990;
+  --accent: #b7e4a0;
+  --positive: #8fd5a4;
+  --negative: #ef938b;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100vh;
+  background: var(--app-bg);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+::selection {
+  color: #101210;
+  background: var(--accent);
+}
+
+/* ---- AFIN design tokens (Tailwind v4, CSS-first) ---- */
+@theme {
+  --color-surface: #101210;
+  --color-panel: #171a17;
+  --color-line: #292e29;
+  --color-ink: #e8ebe7;
+  --color-muted: #929990;
+  --color-accent: #b7e4a0;
+  --color-positive: #8fd5a4;
+  --color-negative: #ef938b;
+}
